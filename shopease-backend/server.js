@@ -40,12 +40,12 @@ app.use(
 // Multi-origin CORS (storefront + admin panel)
 const allowedOrigins = new Set(
   [
+    "https://shopease-dusky-tau.vercel.app",
     process.env.CLIENT_URL,
     process.env.ADMIN_URL,
     ...(process.env.CORS_ORIGINS || "").split(","),
     ...(process.env.NODE_ENV !== "production"
       ? [
-        "https://shopease-dusky-tau.vercel.app",
           "http://localhost:5173",
           "http://localhost:5174",
           "http://127.0.0.1:5173",
