@@ -98,18 +98,19 @@ export default function DealManagement() {
   const [deleting, setDeleting] = useState(false);
   const [togglingId, setTogglingId] = useState(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    api
-      .get("/products/admin/all", { params: { limit: 200 } })
-      .then(({ data }) => {
-        if (!cancelled) setProducts(data.products || []);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const ensureProducts = useCallback(async () => {
+    if (products.length > 0) return products;
+    try {
+      const { data } = await api.get("/products/admin/all", {
+        params: { limit: 200 },
+      });
+      const list = data.products || [];
+      setProducts(list);
+      return list;
+    } catch {
+      return [];
+    }
+  }, [products]);
 
   const loadDeals = useCallback(async () => {
     setLoading(true);
@@ -138,11 +139,12 @@ export default function DealManagement() {
   }, [search, statusFilter, page]);
 
   useEffect(() => {
+    const delay = search.trim() ? 250 : 0;
     const timer = setTimeout(() => {
       loadDeals();
-    }, 250);
+    }, delay);
     return () => clearTimeout(timer);
-  }, [loadDeals]);
+  }, [loadDeals, search]);
 
   const openAddModal = () => {
     setEditingId(null);
@@ -153,9 +155,17 @@ export default function DealManagement() {
     });
     setFormError("");
     setModalOpen(true);
+    ensureProducts().then((list) => {
+      if (list.length > 0) {
+        setForm((prev) =>
+          prev.product ? prev : { ...prev, product: list[0]._id }
+        );
+      }
+    });
   };
 
   const openEditModal = (deal) => {
+    ensureProducts();
     setEditingId(deal._id);
     setForm({
       title: deal.title || "",

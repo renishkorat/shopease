@@ -2,7 +2,6 @@ import mongoose from "mongoose";
 import Category from "../models/Category.js";
 import Product from "../models/Product.js";
 import { logAdminActivity } from "../utils/activityLogger.js";
-import { saveUploadedImage } from "../utils/imageUpload.js";
 import {
   isValidCategoryImage,
   parsePagination,
@@ -10,30 +9,6 @@ import {
   validateString,
 } from "../utils/validators.js";
 import { handleControllerError } from "../middleware/errorMiddleware.js";
-
-// ADMIN: UPLOAD CATEGORY IMAGE
-export const uploadCategoryImage = async (req, res) => {
-  try {
-    const result = await saveUploadedImage(req.body, {
-      folder: "categories",
-      prefix: "category",
-    });
-
-    if (!result.ok) {
-      return res.status(result.status).json({
-        success: false,
-        message: result.message,
-      });
-    }
-
-    return res.status(201).json({
-      success: true,
-      url: result.url,
-    });
-  } catch (error) {
-    return handleControllerError(res, error, "Failed to upload category image");
-  }
-};
 
 const escapeRegex = (str) =>
   String(str).trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

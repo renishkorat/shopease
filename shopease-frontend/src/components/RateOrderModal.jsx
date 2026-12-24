@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { FiPackage, FiStar, FiX } from "react-icons/fi";
-import api, { invalidateCache } from "../services/api";
+import api from "../services/api";
 
 const RATING_LABELS = {
   1: "Poor",
@@ -61,8 +61,6 @@ export default function RateOrderModal({ order, item, onClose, onSuccess }) {
           comment: comment.trim(),
         }
       );
-
-      invalidateCache("/products");
 
       onSuccess?.({
         orderId: order.id,

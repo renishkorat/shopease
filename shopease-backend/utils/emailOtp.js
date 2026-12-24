@@ -34,8 +34,6 @@ export const createAndSendOTP = async ({
 
   const otp = String(randomInt(100000, 1000000));
 
-  console.log("Generated OTP:", otp);
-
   await EmailOTP.findOneAndUpdate(
     { email, purpose },
     {

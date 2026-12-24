@@ -4,7 +4,7 @@ export const TOKEN_KEY = "shopease_admin_token";
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || "/api",
-  timeout: 15000,
+  timeout: 45000,
   headers: {
     "Content-Type": "application/json",
   },
@@ -65,8 +65,16 @@ export const formatDate = (dateValue, includeTime = false) => {
   });
 };
 
-export const getErrorMessage = (error, fallback = "Something went wrong") =>
-  error?.response?.data?.message || error?.message || fallback;
+export const getErrorMessage = (error, fallback = "Something went wrong") => {
+  if (error?.response?.data?.message) return error.response.data.message;
+  if (error?.code === "ECONNABORTED" || /timeout/i.test(error?.message || "")) {
+    return "Request timed out. The server may be waking up or slow — please try again.";
+  }
+  if (error?.code === "ERR_NETWORK" && !error?.response) {
+    return "Cannot connect to the backend server. Please verify the server is running.";
+  }
+  return error?.message || fallback;
+};
 
 export const resolveMediaUrl = (url) => {
   if (!url) return "";
@@ -78,31 +86,6 @@ export const resolveMediaUrl = (url) => {
     }
   }
   return url;
-};
-
-export const ALLOWED_IMAGE_TYPES = [
-  "image/jpeg",
-  "image/jpg",
-  "image/png",
-  "image/webp",
-  "image/gif",
-];
-export const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
-
-export const uploadAdminImage = async (endpoint, file) => {
-  if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
-    throw new Error("Only JPG, PNG, WEBP, and GIF images are allowed");
-  }
-  if (file.size > MAX_IMAGE_SIZE_BYTES) {
-    throw new Error(`"${file.name}" exceeds the 5MB size limit`);
-  }
-  const { data } = await api.post(endpoint, file, {
-    headers: { "Content-Type": file.type },
-  });
-  if (!data?.url) {
-    throw new Error("Image upload did not return an image path");
-  }
-  return data.url;
 };
 
 export default api;

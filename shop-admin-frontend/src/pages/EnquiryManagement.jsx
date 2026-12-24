@@ -101,11 +101,12 @@ export default function EnquiryManagement() {
   }, [search, statusFilter, page]);
 
   useEffect(() => {
+    const delay = search.trim() ? 250 : 0;
     const timer = setTimeout(() => {
       loadEnquiries();
-    }, 250);
+    }, delay);
     return () => clearTimeout(timer);
-  }, [loadEnquiries]);
+  }, [loadEnquiries, search]);
 
   const openDetails = (enquiry) => {
     setSelectedEnquiry(enquiry);

@@ -128,11 +128,12 @@ export default function OrderManagement() {
   }, [search, orderStatusFilter, paymentStatusFilter, page]);
 
   useEffect(() => {
+    const delay = search.trim() ? 250 : 0;
     const timer = setTimeout(() => {
       loadOrders();
-    }, 250);
+    }, delay);
     return () => clearTimeout(timer);
-  }, [loadOrders]);
+  }, [loadOrders, search]);
 
   const openOrderModal = async (order) => {
     setSelectedOrder(order);

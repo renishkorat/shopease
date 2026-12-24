@@ -14,7 +14,7 @@ import {
   FiZap,
 } from "react-icons/fi";
 
-import { cachedGet } from "../services/api";
+import api from "../services/api";
 import ProductCard from "../components/ProductCard";
 import HomePromoGrid from "../components/HomePromoGrid";
 import Loader from "../components/Loader";
@@ -72,9 +72,9 @@ export default function Home() {
     const loadData = async () => {
       try {
         const [categoryRes, productRes, dealRes] = await Promise.all([
-          cachedGet("/categories", {}, { ttl: 60000 }),
-          cachedGet("/products", { params: { limit: 100 } }, { ttl: 30000 }),
-          cachedGet("/deals", {}, { ttl: 30000 }).catch(() => ({
+          api.get("/categories"),
+          api.get("/products", { params: { limit: 100 } }),
+          api.get("/deals").catch(() => ({
             data: { deals: [] },
           })),
         ]);

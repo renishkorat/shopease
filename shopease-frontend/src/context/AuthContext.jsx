@@ -1,7 +1,7 @@
 
 
 import { useEffect, useState } from "react";
-import api, { invalidateCache } from "../services/api";
+import api from "../services/api";
 import { AuthContext } from "./contexts";
 
 // Convert MongoDB _id into id for frontend compatibility
@@ -150,7 +150,6 @@ export const AuthProvider = ({ children }) => {
     const handleUnauthorized = () => {
       clearStoredSession();
       sessionStorage.removeItem("lastOrderReceipt");
-      invalidateCache();
       setUser(null);
       setAdmin(null);
     };
@@ -453,7 +452,6 @@ export const AuthProvider = ({ children }) => {
     setAdmin(null);
     clearStoredSession();
     sessionStorage.removeItem("lastOrderReceipt");
-    invalidateCache();
   };
 
   // Admin Logout
@@ -472,7 +470,6 @@ export const AuthProvider = ({ children }) => {
     setUser(null);
     clearStoredSession();
     sessionStorage.removeItem("lastOrderReceipt");
-    invalidateCache();
   };
 
   return (

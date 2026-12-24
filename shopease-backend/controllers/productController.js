@@ -3,7 +3,6 @@ import Product from "../models/Product.js";
 import Review from "../models/Review.js";
 import StoreSettings from "../models/StoreSettings.js";
 import { logAdminActivity } from "../utils/activityLogger.js";
-import { saveUploadedImage } from "../utils/imageUpload.js";
 import {
   isValidProductImage,
   parsePagination,
@@ -11,30 +10,6 @@ import {
   parseStrictNumber,
 } from "../utils/validators.js";
 import { handleControllerError } from "../middleware/errorMiddleware.js";
-
-// ADMIN: UPLOAD PRODUCT IMAGE MANUALLY
-export const uploadProductImage = async (req, res) => {
-  try {
-    const result = await saveUploadedImage(req.body, {
-      folder: "products",
-      prefix: "product",
-    });
-
-    if (!result.ok) {
-      return res.status(result.status).json({
-        success: false,
-        message: result.message,
-      });
-    }
-
-    return res.status(201).json({
-      success: true,
-      url: result.url,
-    });
-  } catch (error) {
-    return handleControllerError(res, error, "Failed to upload product image");
-  }
-};
 
 const escapeRegex = (str) =>
   String(str).trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -267,6 +242,58 @@ export const getAdminProducts = async (req, res) => {
       success: false,
       message: error.message,
     });
+  }
+};
+
+// ADMIN: LIGHTWEIGHT INVENTORY SUMMARY (replaces heavy /admin/dashboard call)
+export const getInventorySummary = async (_req, res) => {
+  try {
+    const settings = await StoreSettings.findOne({ key: "default" })
+      .select("lowStockThreshold")
+      .lean();
+    const lowStockThreshold = settings?.lowStockThreshold || 10;
+
+    const [summary] = await Product.aggregate([
+      {
+        $group: {
+          _id: null,
+          totalProducts: { $sum: 1 },
+          lowStockCount: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    { $gt: ["$stock", 0] },
+                    { $lte: ["$stock", lowStockThreshold] },
+                  ],
+                },
+                1,
+                0,
+              ],
+            },
+          },
+          outOfStockCount: {
+            $sum: { $cond: [{ $eq: ["$stock", 0] }, 1, 0] },
+          },
+        },
+      },
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      summary: {
+        totalProducts: summary?.totalProducts || 0,
+        lowStockCount: summary?.lowStockCount || 0,
+        outOfStockCount: summary?.outOfStockCount || 0,
+        lowStockThreshold,
+      },
+    });
+  } catch (error) {
+    return handleControllerError(
+      res,
+      error,
+      "Failed to load inventory summary"
+    );
   }
 };
 

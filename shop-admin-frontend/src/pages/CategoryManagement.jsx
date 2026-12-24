@@ -8,14 +8,12 @@ import {
   FolderTree,
   ChevronLeft,
   ChevronRight,
-  Upload,
-  Loader2,
+  Link2,
 } from "lucide-react";
 import api, {
   formatDate,
   getErrorMessage,
   resolveMediaUrl,
-  uploadAdminImage,
 } from "../services/api";
 import { useToast } from "../context/contexts";
 
@@ -58,8 +56,6 @@ export default function CategoryManagement() {
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
   const [formError, setFormError] = useState("");
-  const [uploadingImage, setUploadingImage] = useState(false);
-  const [isDraggingImage, setIsDraggingImage] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -92,17 +88,17 @@ export default function CategoryManagement() {
   }, [search, statusFilter, page]);
 
   useEffect(() => {
+    const delay = search.trim() ? 250 : 0;
     const timer = setTimeout(() => {
       loadCategories();
-    }, 250);
+    }, delay);
     return () => clearTimeout(timer);
-  }, [loadCategories]);
+  }, [loadCategories, search]);
 
   const openAddModal = () => {
     setEditingId(null);
     setForm(INITIAL_FORM);
     setFormError("");
-    setIsDraggingImage(false);
     setModalOpen(true);
   };
 
@@ -115,24 +111,7 @@ export default function CategoryManagement() {
       isActive: category.isActive !== false,
     });
     setFormError("");
-    setIsDraggingImage(false);
     setModalOpen(true);
-  };
-
-  const handleImageUpload = async (file) => {
-    if (!file) return;
-    setUploadingImage(true);
-    setFormError("");
-    try {
-      const uploadedUrl = await uploadAdminImage("/categories/upload", file);
-      setForm((prev) => ({ ...prev, image: uploadedUrl }));
-    } catch (err) {
-      const msg = getErrorMessage(err, "Failed to upload category image");
-      setFormError(msg);
-      toast.error(msg);
-    } finally {
-      setUploadingImage(false);
-    }
   };
 
   const handleSubmit = async (e) => {
@@ -150,7 +129,7 @@ export default function CategoryManagement() {
     }
 
     if (!isValidCategoryImage(form.image)) {
-      setFormError("Please upload a valid category image");
+      setFormError("Please enter a valid image URL (http:// or https://)");
       return;
     }
 
@@ -433,106 +412,54 @@ export default function CategoryManagement() {
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Category Image
+                  Category Image URL
                 </label>
 
-                {form.image ? (
-                  <div className="flex items-center gap-4 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <div className="relative">
+                  <Link2 className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={form.image}
+                    onChange={(e) =>
+                      setForm((prev) => ({ ...prev, image: e.target.value }))
+                    }
+                    placeholder="https://example.com/category-image.jpg"
+                    className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/25 focus:border-indigo-600"
+                  />
+                  {form.image && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm((prev) => ({ ...prev, image: "" }))
+                      }
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                      title="Clear image URL"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+
+                {form.image.trim() && isValidCategoryImage(form.image) && (
+                  <div className="mt-2.5 flex items-center gap-3 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
                     <img
-                      src={resolveMediaUrl(form.image)}
+                      src={resolveMediaUrl(form.image.trim())}
                       alt="Category preview"
-                      className="h-16 w-16 rounded-xl object-cover border border-slate-200 shrink-0 shadow-2xs bg-white"
+                      onError={(e) => {
+                        e.currentTarget.src =
+                          "https://placehold.co/64x64?text=Invalid";
+                      }}
+                      className="h-14 w-14 rounded-xl object-cover border border-slate-200 shrink-0 shadow-2xs bg-white"
                     />
                     <div className="flex-1 min-w-0">
-                      <p className="text-xs font-bold text-slate-800 truncate">
-                        Category image selected
+                      <p className="text-xs font-bold text-slate-800">
+                        Image preview
                       </p>
-                      <p className="text-[11px] text-slate-500 mt-0.5">
-                        JPG, PNG, WEBP, or GIF (max 5MB)
+                      <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                        {form.image.trim()}
                       </p>
-                      <div className="flex flex-wrap items-center gap-2 mt-2">
-                        <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 cursor-pointer">
-                          {uploadingImage ? (
-                            <>
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                              Uploading...
-                            </>
-                          ) : (
-                            <>
-                              <Upload className="h-3.5 w-3.5" />
-                              Change Image
-                            </>
-                          )}
-                          <input
-                            type="file"
-                            accept="image/jpeg,image/png,image/webp,image/gif"
-                            disabled={uploadingImage}
-                            onChange={(e) => {
-                              const file = e.target.files?.[0];
-                              e.target.value = "";
-                              handleImageUpload(file);
-                            }}
-                            className="hidden"
-                          />
-                        </label>
-                        <button
-                          type="button"
-                          disabled={uploadingImage}
-                          onClick={() =>
-                            setForm((prev) => ({ ...prev, image: "" }))
-                          }
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                          Remove
-                        </button>
-                      </div>
                     </div>
                   </div>
-                ) : (
-                  <label
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      setIsDraggingImage(true);
-                    }}
-                    onDragLeave={() => setIsDraggingImage(false)}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      setIsDraggingImage(false);
-                      const file = e.dataTransfer.files?.[0];
-                      handleImageUpload(file);
-                    }}
-                    className={`flex flex-col items-center justify-center gap-1.5 p-5 rounded-xl border-2 border-dashed transition-colors cursor-pointer ${
-                      isDraggingImage
-                        ? "border-indigo-500 bg-indigo-50/50"
-                        : "border-slate-300 hover:border-indigo-400"
-                    }`}
-                  >
-                    {uploadingImage ? (
-                      <Loader2 className="h-6 w-6 text-indigo-600 animate-spin" />
-                    ) : (
-                      <Upload className="h-6 w-6 text-slate-400" />
-                    )}
-                    <span className="text-xs font-bold text-slate-700">
-                      {uploadingImage
-                        ? "Uploading category image..."
-                        : "Click to browse or drag & drop category image"}
-                    </span>
-                    <span className="text-[11px] text-slate-500">
-                      JPG, PNG, WEBP, GIF up to 5MB
-                    </span>
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp,image/gif"
-                      disabled={uploadingImage}
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        e.target.value = "";
-                        handleImageUpload(file);
-                      }}
-                      className="hidden"
-                    />
-                  </label>
                 )}
               </div>
 
@@ -574,7 +501,7 @@ export default function CategoryManagement() {
                 </button>
                 <button
                   type="submit"
-                  disabled={saving || uploadingImage}
+                  disabled={saving}
                   className="px-5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 disabled:opacity-60 text-white text-sm font-bold shadow-md shadow-indigo-500/20"
                 >
                   {saving

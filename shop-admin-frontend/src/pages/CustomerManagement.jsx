@@ -68,11 +68,12 @@ export default function CustomerManagement() {
   }, [search, statusFilter, page]);
 
   useEffect(() => {
+    const delay = search.trim() ? 250 : 0;
     const timer = setTimeout(() => {
       loadCustomers();
-    }, 250);
+    }, delay);
     return () => clearTimeout(timer);
-  }, [loadCustomers]);
+  }, [loadCustomers, search]);
 
   const openDetails = async (customer) => {
     setDetailCustomer(customer);

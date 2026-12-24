@@ -114,22 +114,19 @@ export default function CouponManagement() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-    Promise.all([
-      api.get("/categories/admin/all", { params: { limit: 100 } }),
-      api.get("/products/admin/all", { params: { limit: 200 } }),
-    ])
-      .then(([catRes, prodRes]) => {
-        if (cancelled) return;
-        setCategories(catRes.data.categories || []);
-        setProducts(prodRes.data.products || []);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const ensureScopeOptions = useCallback(async () => {
+    if (categories.length > 0 && products.length > 0) return;
+    try {
+      const [catRes, prodRes] = await Promise.all([
+        api.get("/categories/admin/all", { params: { limit: 100 } }),
+        api.get("/products/admin/all", { params: { limit: 200 } }),
+      ]);
+      setCategories(catRes.data.categories || []);
+      setProducts(prodRes.data.products || []);
+    } catch {
+      // Modal can still be used for store-wide coupons
+    }
+  }, [categories.length, products.length]);
 
   const loadCoupons = useCallback(async () => {
     setLoading(true);
@@ -158,11 +155,12 @@ export default function CouponManagement() {
   }, [search, statusFilter, page]);
 
   useEffect(() => {
+    const delay = search.trim() ? 250 : 0;
     const timer = setTimeout(() => {
       loadCoupons();
-    }, 250);
+    }, delay);
     return () => clearTimeout(timer);
-  }, [loadCoupons]);
+  }, [loadCoupons, search]);
 
   const openAddModal = () => {
     setEditingId(null);
@@ -170,9 +168,11 @@ export default function CouponManagement() {
     setProductSearch("");
     setFormErrors({});
     setModalOpen(true);
+    ensureScopeOptions();
   };
 
   const openEditModal = (coupon) => {
+    ensureScopeOptions();
     setEditingId(coupon._id);
     setForm({
       code: coupon.code || "",

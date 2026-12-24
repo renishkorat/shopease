@@ -44,9 +44,25 @@ const MONTH_NAMES = [
   "Dec",
 ];
 
+// Lightweight in-memory cache for StoreSettings to avoid an extra sequential round-trip
+let cachedStoreSettings = null;
+let cachedStoreSettingsAt = 0;
+const SETTINGS_CACHE_TTL_MS = 60 * 1000;
+
+const getCachedStoreSettings = async () => {
+  const now = Date.now();
+  if (cachedStoreSettings && now - cachedStoreSettingsAt < SETTINGS_CACHE_TTL_MS) {
+    return cachedStoreSettings;
+  }
+  const settings = await StoreSettings.findOne({ key: "default" }).lean();
+  cachedStoreSettings = settings;
+  cachedStoreSettingsAt = now;
+  return settings;
+};
+
 export const getDashboardStats = async (req, res) => {
   try {
-    const settings = await StoreSettings.findOne({ key: "default" }).lean();
+    const settings = await getCachedStoreSettings();
     const lowStockThreshold = settings?.lowStockThreshold || 10;
 
     const now = new Date();
@@ -59,54 +75,150 @@ export const getDashboardStats = async (req, res) => {
 
     const [
       totalUsers,
-      totalProducts,
       totalCategories,
-      totalCoupons,
-      activeCoupons,
-      totalOrders,
-      pendingOrders,
-      processingOrders,
-      shippedOrders,
-      deliveredOrders,
-      cancelledOrders,
-      returnRequestedOrders,
-      returnedOrders,
-      revenueResult,
+      couponStatsArr,
+      productStatsArr,
+      orderStatsArr,
       recentOrders,
       recentCustomers,
-      lowStockProducts,
-      lowStockCount,
-      outOfStockCount,
       bestSellingProducts,
-      monthlySalesRaw,
-      weeklySalesRaw,
-      statusBreakdownRaw,
     ] = await Promise.all([
-      User.countDocuments(),
-      Product.countDocuments(),
-      Category.countDocuments(),
-      Coupon.countDocuments(),
-      Coupon.countDocuments({ isActive: true, expiryDate: { $gt: now } }),
-      Order.countDocuments(),
-      Order.countDocuments({ orderStatus: "PLACED" }),
-      Order.countDocuments({ orderStatus: "CONFIRMED" }),
-      Order.countDocuments({ orderStatus: "SHIPPED" }),
-      Order.countDocuments({ orderStatus: "DELIVERED" }),
-      Order.countDocuments({ orderStatus: "CANCELLED" }),
-      Order.countDocuments({ orderStatus: "RETURN_REQUESTED" }),
-      Order.countDocuments({ orderStatus: "RETURNED" }),
+      User.estimatedDocumentCount(),
+      Category.estimatedDocumentCount(),
 
-      Order.aggregate([
-        {
-          $match: {
-            orderStatus: { $nin: ["CANCELLED", "RETURNED"] },
-            $or: [{ paymentStatus: "PAID" }, { orderStatus: "DELIVERED" }],
-          },
-        },
+      Coupon.aggregate([
         {
           $group: {
             _id: null,
-            totalRevenue: { $sum: "$totalAmount" },
+            totalCoupons: { $sum: 1 },
+            activeCoupons: {
+              $sum: {
+                $cond: [
+                  {
+                    $and: [
+                      { $eq: ["$isActive", true] },
+                      { $gt: ["$expiryDate", now] },
+                    ],
+                  },
+                  1,
+                  0,
+                ],
+              },
+            },
+          },
+        },
+      ]),
+
+      Product.aggregate([
+        {
+          $facet: {
+            counts: [
+              {
+                $group: {
+                  _id: null,
+                  totalProducts: { $sum: 1 },
+                  lowStockCount: {
+                    $sum: {
+                      $cond: [
+                        {
+                          $and: [
+                            { $gt: ["$stock", 0] },
+                            { $lte: ["$stock", lowStockThreshold] },
+                          ],
+                        },
+                        1,
+                        0,
+                      ],
+                    },
+                  },
+                  outOfStockCount: {
+                    $sum: { $cond: [{ $eq: ["$stock", 0] }, 1, 0] },
+                  },
+                },
+              },
+            ],
+            lowStockProducts: [
+              { $match: { stock: { $lte: lowStockThreshold } } },
+              { $sort: { stock: 1 } },
+              { $limit: 8 },
+              {
+                $project: {
+                  title: 1,
+                  category: 1,
+                  price: 1,
+                  stock: 1,
+                  image: 1,
+                  isActive: 1,
+                  sku: 1,
+                },
+              },
+            ],
+          },
+        },
+      ]),
+
+      Order.aggregate([
+        {
+          $facet: {
+            statusBreakdown: [
+              {
+                $group: {
+                  _id: "$orderStatus",
+                  count: { $sum: 1 },
+                },
+              },
+            ],
+            revenue: [
+              {
+                $match: {
+                  orderStatus: { $nin: ["CANCELLED", "RETURNED"] },
+                  $or: [{ paymentStatus: "PAID" }, { orderStatus: "DELIVERED" }],
+                },
+              },
+              {
+                $group: {
+                  _id: null,
+                  totalRevenue: { $sum: "$totalAmount" },
+                },
+              },
+            ],
+            monthlySales: [
+              {
+                $match: {
+                  createdAt: { $gte: twelveMonthsAgo },
+                  orderStatus: { $nin: ["CANCELLED", "RETURNED"] },
+                },
+              },
+              {
+                $group: {
+                  _id: {
+                    year: { $year: "$createdAt" },
+                    month: { $month: "$createdAt" },
+                  },
+                  revenue: { $sum: "$totalAmount" },
+                  orders: { $sum: 1 },
+                },
+              },
+              { $sort: { "_id.year": 1, "_id.month": 1 } },
+            ],
+            weeklySales: [
+              {
+                $match: {
+                  createdAt: { $gte: sevenDaysAgo },
+                  orderStatus: { $nin: ["CANCELLED", "RETURNED"] },
+                },
+              },
+              {
+                $group: {
+                  _id: {
+                    $dateToString: { format: "%Y-%m-%d", date: "$createdAt" },
+                  },
+                  revenue: { $sum: "$totalAmount" },
+                  orders: { $sum: 1 },
+                },
+              },
+              { $sort: { _id: 1 } },
+            ],
           },
         },
       ]),
@@ -115,20 +227,14 @@ export const getDashboardStats = async (req, res) => {
         .populate("user", "name email")
         .sort({ createdAt: -1 })
         .limit(6)
-        .select("-__v"),
+        .select("-__v")
+        .lean(),
 
       User.find()
         .select("-password -resetPasswordToken -resetPasswordExpire")
         .sort({ createdAt: -1 })
-        .limit(6),
-
-      Product.find({ stock: { $lte: lowStockThreshold } })
-        .sort({ stock: 1 })
-        .limit(8)
-        .select("title category price stock image isActive sku"),
-
-      Product.countDocuments({ stock: { $gt: 0, $lte: lowStockThreshold } }),
-      Product.countDocuments({ stock: 0 }),
+        .limit(6)
+        .lean(),
 
       Order.aggregate([
         { $match: { orderStatus: { $nin: ["CANCELLED", "RETURNED"] } } },
@@ -147,55 +253,36 @@ export const getDashboardStats = async (req, res) => {
         { $sort: { unitsSold: -1 } },
         { $limit: 5 },
       ]),
-
-      Order.aggregate([
-        {
-          $match: {
-            createdAt: { $gte: twelveMonthsAgo },
-            orderStatus: { $nin: ["CANCELLED", "RETURNED"] },
-          },
-        },
-        {
-          $group: {
-            _id: {
-              year: { $year: "$createdAt" },
-              month: { $month: "$createdAt" },
-            },
-            revenue: { $sum: "$totalAmount" },
-            orders: { $sum: 1 },
-          },
-        },
-        { $sort: { "_id.year": 1, "_id.month": 1 } },
-      ]),
-
-      Order.aggregate([
-        {
-          $match: {
-            createdAt: { $gte: sevenDaysAgo },
-            orderStatus: { $nin: ["CANCELLED", "RETURNED"] },
-          },
-        },
-        {
-          $group: {
-            _id: {
-              $dateToString: { format: "%Y-%m-%d", date: "$createdAt" },
-            },
-            revenue: { $sum: "$totalAmount" },
-            orders: { $sum: 1 },
-          },
-        },
-        { $sort: { _id: 1 } },
-      ]),
-
-      Order.aggregate([
-        {
-          $group: {
-            _id: "$orderStatus",
-            count: { $sum: 1 },
-          },
-        },
-      ]),
     ]);
+
+    const couponStats = couponStatsArr[0] || {};
+    const totalCoupons = couponStats.totalCoupons || 0;
+    const activeCoupons = couponStats.activeCoupons || 0;
+
+    const productFacet = productStatsArr[0] || {};
+    const productCounts = productFacet.counts?.[0] || {};
+    const totalProducts = productCounts.totalProducts || 0;
+    const lowStockCount = productCounts.lowStockCount || 0;
+    const outOfStockCount = productCounts.outOfStockCount || 0;
+    const lowStockProducts = productFacet.lowStockProducts || [];
+
+    const orderFacet = orderStatsArr[0] || {};
+    const statusBreakdownRaw = orderFacet.statusBreakdown || [];
+    const revenueResult = orderFacet.revenue || [];
+    const monthlySalesRaw = orderFacet.monthlySales || [];
+    const weeklySalesRaw = orderFacet.weeklySales || [];
+
+    const statusMap = new Map(
+      statusBreakdownRaw.map((s) => [s._id, s.count])
+    );
+    const pendingOrders = statusMap.get("PLACED") || 0;
+    const processingOrders = statusMap.get("CONFIRMED") || 0;
+    const shippedOrders = statusMap.get("SHIPPED") || 0;
+    const deliveredOrders = statusMap.get("DELIVERED") || 0;
+    const cancelledOrders = statusMap.get("CANCELLED") || 0;
+    const returnRequestedOrders = statusMap.get("RETURN_REQUESTED") || 0;
+    const returnedOrders = statusMap.get("RETURNED") || 0;
+    const totalOrders = statusBreakdownRaw.reduce((sum, s) => sum + s.count, 0);
 
     // Build continuous 12-month series
     const monthlyMap = new Map(
@@ -243,9 +330,6 @@ export const getDashboardStats = async (req, res) => {
       });
     }
 
-    const statusMap = new Map(
-      statusBreakdownRaw.map((s) => [s._id, s.count])
-    );
     const orderStatusBreakdown = [
       "PLACED",
       "CONFIRMED",
@@ -435,7 +519,8 @@ export const getAdmins = async (req, res) => {
   try {
     const admins = await Admin.find()
       .select("-password")
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .lean();
 
     res.status(200).json({
       success: true,
@@ -1261,7 +1346,10 @@ export const updateStoreSettings = async (req, res) => {
       { key: "default" },
       { $set: updates },
       { returnDocument: "after", upsert: true, runValidators: true }
-    );
+    ).lean();
+
+    cachedStoreSettings = settings;
+    cachedStoreSettingsAt = Date.now();
 
     await logAdminActivity(req, {
       action: "UPDATE_SETTINGS",

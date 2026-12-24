@@ -13,7 +13,7 @@ import {
   FiX,
 } from "react-icons/fi";
 
-import { cachedGet } from "../services/api";
+import api from "../services/api";
 import ProductCard from "../components/ProductCard";
 import Loader from "../components/Loader";
 import { normalizeDeal, normalizeProduct } from "../utils/normalizers";
@@ -251,8 +251,8 @@ export default function Products() {
       try {
         setLoading(true);
         const [productRes, dealRes] = await Promise.all([
-          cachedGet("/products", { params: { limit: 100 } }, { ttl: 30000 }),
-          cachedGet("/deals", {}, { ttl: 30000 }).catch(() => ({
+          api.get("/products", { params: { limit: 100 } }),
+          api.get("/deals").catch(() => ({
             data: { deals: [] },
           })),
         ]);

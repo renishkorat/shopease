@@ -43,17 +43,17 @@ export default function InventoryManagement() {
 
   const loadSummaryAndCategories = useCallback(async () => {
     try {
-      const [dashRes, catRes] = await Promise.all([
-        api.get("/admin/dashboard"),
+      const [summaryRes, catRes] = await Promise.all([
+        api.get("/products/admin/inventory-summary"),
         api.get("/categories/admin/all", { params: { limit: 100 } }),
       ]);
-      const d = dashRes.data.dashboard;
+      const s = summaryRes.data.summary;
       setSummary({
-        lowStockCount: d?.lowStockCount || 0,
-        outOfStockCount: d?.outOfStockCount || 0,
-        totalProducts: d?.totalProducts || 0,
+        lowStockCount: s?.lowStockCount || 0,
+        outOfStockCount: s?.outOfStockCount || 0,
+        totalProducts: s?.totalProducts || 0,
       });
-      if (d?.lowStockThreshold) setLowStockThreshold(d.lowStockThreshold);
+      if (s?.lowStockThreshold) setLowStockThreshold(s.lowStockThreshold);
       setCategories(catRes.data.categories || []);
     } catch {
       // Summary strip handles missing values gracefully
@@ -95,18 +95,18 @@ export default function InventoryManagement() {
   useEffect(() => {
     let cancelled = false;
     Promise.all([
-      api.get("/admin/dashboard"),
+      api.get("/products/admin/inventory-summary"),
       api.get("/categories/admin/all", { params: { limit: 100 } }),
     ])
-      .then(([dashRes, catRes]) => {
+      .then(([summaryRes, catRes]) => {
         if (cancelled) return;
-        const d = dashRes.data.dashboard;
+        const s = summaryRes.data.summary;
         setSummary({
-          lowStockCount: d?.lowStockCount || 0,
-          outOfStockCount: d?.outOfStockCount || 0,
-          totalProducts: d?.totalProducts || 0,
+          lowStockCount: s?.lowStockCount || 0,
+          outOfStockCount: s?.outOfStockCount || 0,
+          totalProducts: s?.totalProducts || 0,
         });
-        if (d?.lowStockThreshold) setLowStockThreshold(d.lowStockThreshold);
+        if (s?.lowStockThreshold) setLowStockThreshold(s.lowStockThreshold);
         setCategories(catRes.data.categories || []);
       })
       .catch(() => {});
@@ -116,11 +116,12 @@ export default function InventoryManagement() {
   }, []);
 
   useEffect(() => {
+    const delay = search.trim() ? 250 : 0;
     const timer = setTimeout(() => {
       loadInventory();
-    }, 250);
+    }, delay);
     return () => clearTimeout(timer);
-  }, [loadInventory]);
+  }, [loadInventory, search]);
 
   const handleSaveStock = async (product) => {
     const raw = stockDrafts[product._id];

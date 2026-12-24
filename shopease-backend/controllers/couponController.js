@@ -94,7 +94,8 @@ export const getAdminCoupons = async (req, res) => {
         .select("-usedBy")
         .sort({ createdAt: -1 })
         .skip((currentPage - 1) * pageLimit)
-        .limit(pageLimit),
+        .limit(pageLimit)
+        .lean(),
     ]);
 
     res.status(200).json({

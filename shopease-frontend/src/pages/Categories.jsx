@@ -8,7 +8,7 @@ import {
   FiSearch,
 } from "react-icons/fi";
 
-import { cachedGet } from "../services/api";
+import api from "../services/api";
 import Loader from "../components/Loader";
 import { normalizeCategory } from "../utils/normalizers";
 
@@ -21,7 +21,7 @@ export default function Categories() {
 
   const fetchCategories = useCallback(async () => {
     try {
-      const res = await cachedGet("/categories", {}, { ttl: 60000, force: true });
+      const res = await api.get("/categories");
       const rawCategories = Array.isArray(res.data)
         ? res.data
         : res.data?.categories;
@@ -45,7 +45,7 @@ export default function Categories() {
 
     const loadCategories = async () => {
       try {
-        const res = await cachedGet("/categories", {}, { ttl: 60000 });
+        const res = await api.get("/categories");
         const rawCategories = Array.isArray(res.data)
           ? res.data
           : res.data?.categories;

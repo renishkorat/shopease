@@ -7,8 +7,7 @@ import {
   X,
   Star,
   ImagePlus,
-  Upload,
-  Loader2,
+  Link2,
   ChevronLeft,
   ChevronRight,
   Package,
@@ -36,15 +35,6 @@ const INITIAL_FORM = {
   isFeatured: false,
   isActive: true,
 };
-
-const ALLOWED_IMAGE_TYPES = [
-  "image/jpeg",
-  "image/jpg",
-  "image/png",
-  "image/webp",
-  "image/gif",
-];
-const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
 
 const isValidProductImage = (val) => {
   const trimmed = String(val || "").trim();
@@ -85,9 +75,7 @@ export default function ProductManagement() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
-  const [uploadingPrimary, setUploadingPrimary] = useState(false);
-  const [uploadingGallery, setUploadingGallery] = useState(false);
-  const [isDraggingPrimary, setIsDraggingPrimary] = useState(false);
+  const [galleryUrlInput, setGalleryUrlInput] = useState("");
   const [formErrors, setFormErrors] = useState({});
   const [discountSource, setDiscountSource] = useState("percent");
   const [saving, setSaving] = useState(false);
@@ -166,11 +154,12 @@ export default function ProductManagement() {
   ]);
 
   useEffect(() => {
+    const delay = search.trim() ? 250 : 0;
     const timer = setTimeout(() => {
       loadProducts();
-    }, 250);
+    }, delay);
     return () => clearTimeout(timer);
-  }, [loadProducts]);
+  }, [loadProducts, search]);
 
   const resetFilters = () => {
     setSearch("");
@@ -190,6 +179,7 @@ export default function ProductManagement() {
       category: categories[0]?.name || "",
     });
     setDiscountSource("percent");
+    setGalleryUrlInput("");
     setFormErrors({});
     setModalOpen(true);
   };
@@ -215,6 +205,7 @@ export default function ProductManagement() {
       isActive: product.isActive !== false,
     });
     setDiscountSource("percent");
+    setGalleryUrlInput("");
     setFormErrors({});
     setModalOpen(true);
   };
@@ -274,44 +265,19 @@ export default function ProductManagement() {
     setForm((prev) => ({ ...prev, discount: val, discountPrice: nextDP }));
   };
 
-  const uploadImageFile = async (file) => {
-    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
-      throw new Error("Only JPG, PNG, WEBP, and GIF images are allowed");
-    }
-    if (file.size > MAX_IMAGE_SIZE_BYTES) {
-      throw new Error(`"${file.name}" exceeds the 5MB size limit`);
-    }
-    const { data } = await api.post("/products/upload", file, {
-      headers: { "Content-Type": file.type },
-    });
-    if (!data?.url) {
-      throw new Error("Image upload did not return an image path");
-    }
-    return data.url;
-  };
+  const handleAddGalleryUrl = () => {
+    const trimmed = galleryUrlInput.trim();
+    if (!trimmed) return;
 
-  const handlePrimaryImageUpload = async (file) => {
-    if (!file) return;
-    setUploadingPrimary(true);
-    setFormErrors((prev) => ({ ...prev, image: undefined }));
-    try {
-      const uploadedUrl = await uploadImageFile(file);
-      setForm((prev) => ({ ...prev, image: uploadedUrl }));
-    } catch (err) {
-      const msg = getErrorMessage(err, "Failed to upload primary image");
-      setFormErrors((prev) => ({ ...prev, image: msg }));
-      toast.error(msg);
-    } finally {
-      setUploadingPrimary(false);
+    if (!isValidProductImage(trimmed)) {
+      setFormErrors((prev) => ({
+        ...prev,
+        gallery: "Please enter a valid image URL (http:// or https://)",
+      }));
+      return;
     }
-  };
 
-  const handleGalleryFilesUpload = async (fileList) => {
-    const files = Array.from(fileList || []);
-    if (files.length === 0) return;
-
-    const remainingSlots = 20 - form.images.length;
-    if (remainingSlots <= 0) {
+    if (form.images.length >= 20) {
       setFormErrors((prev) => ({
         ...prev,
         gallery: "Cannot attach more than 20 gallery images",
@@ -319,35 +285,17 @@ export default function ProductManagement() {
       return;
     }
 
-    const filesToUpload = files.slice(0, remainingSlots);
-    if (files.length > remainingSlots) {
-      toast.error(`Only ${remainingSlots} more gallery image(s) can be added`);
+    if (form.images.includes(trimmed)) {
+      setFormErrors((prev) => ({
+        ...prev,
+        gallery: "This image URL is already added",
+      }));
+      return;
     }
 
-    setUploadingGallery(true);
+    setForm((prev) => ({ ...prev, images: [...prev.images, trimmed] }));
+    setGalleryUrlInput("");
     setFormErrors((prev) => ({ ...prev, gallery: undefined }));
-    try {
-      const uploadedUrls = [];
-      for (const file of filesToUpload) {
-        const url = await uploadImageFile(file);
-        uploadedUrls.push(url);
-      }
-      setForm((prev) => {
-        const nextImages = [...prev.images];
-        for (const url of uploadedUrls) {
-          if (!nextImages.includes(url)) {
-            nextImages.push(url);
-          }
-        }
-        return { ...prev, images: nextImages };
-      });
-    } catch (err) {
-      const msg = getErrorMessage(err, "Failed to upload gallery image");
-      setFormErrors((prev) => ({ ...prev, gallery: msg }));
-      toast.error(msg);
-    } finally {
-      setUploadingGallery(false);
-    }
   };
 
   const removeGalleryImage = (url) => {
@@ -397,7 +345,7 @@ export default function ProductManagement() {
       errs.stock = "Stock must be a non-negative integer";
     }
     if (!isValidProductImage(form.image)) {
-      errs.image = "Please upload a primary product image";
+      errs.image = "Please enter a valid primary product image URL (http:// or https://)";
     }
     if (form.images.length > 20) {
       errs.gallery = "Cannot attach more than 20 gallery images";
@@ -994,110 +942,61 @@ export default function ProductManagement() {
                 </div>
               </div>
 
-              {/* Primary + Gallery Manual Image Upload */}
+              {/* Primary + Gallery Image URLs */}
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-2">
-                    Primary Product Image *
+                    Primary Product Image URL *
                   </label>
 
-                  {isValidProductImage(form.image) ? (
-                    <div className="flex items-center gap-4 p-3 rounded-xl bg-white border border-slate-200">
+                  <div className="relative">
+                    <Link2 className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={form.image}
+                      onChange={(e) => {
+                        setForm((prev) => ({ ...prev, image: e.target.value }));
+                        if (formErrors.image) {
+                          setFormErrors((prev) => ({ ...prev, image: undefined }));
+                        }
+                      }}
+                      placeholder="https://example.com/product-image.jpg"
+                      className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/25 focus:border-indigo-600"
+                    />
+                    {form.image && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setForm((prev) => ({ ...prev, image: "" }))
+                        }
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                        title="Clear image URL"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+
+                  {isValidProductImage(form.image) && (
+                    <div className="mt-2.5 flex items-center gap-3 p-2.5 rounded-xl bg-white border border-slate-200">
                       <img
-                        src={resolveMediaUrl(form.image)}
+                        src={resolveMediaUrl(form.image.trim())}
                         alt="Primary product preview"
-                        className="h-20 w-20 rounded-xl object-cover border border-slate-200 shrink-0 shadow-2xs"
+                        onError={(e) => {
+                          e.currentTarget.src =
+                            "https://placehold.co/80x80?text=Invalid";
+                        }}
+                        className="h-16 w-16 rounded-xl object-cover border border-slate-200 shrink-0 shadow-2xs"
                       />
                       <div className="flex-1 min-w-0">
-                        <p className="text-xs font-bold text-slate-800 truncate">
-                          Primary image ready
+                        <p className="text-xs font-bold text-slate-800">
+                          Primary image preview
                         </p>
-                        <p className="text-[11px] text-slate-500 mt-0.5">
-                          JPG, PNG, WEBP, or GIF (max 5MB)
+                        <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                          {form.image.trim()}
                         </p>
-                        <div className="flex flex-wrap items-center gap-2 mt-2.5">
-                          <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 cursor-pointer">
-                            {uploadingPrimary ? (
-                              <>
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                Uploading...
-                              </>
-                            ) : (
-                              <>
-                                <Upload className="h-3.5 w-3.5" />
-                                Change Image
-                              </>
-                            )}
-                            <input
-                              type="file"
-                              accept="image/jpeg,image/png,image/webp,image/gif"
-                              disabled={uploadingPrimary}
-                              onChange={(e) => {
-                                const file = e.target.files?.[0];
-                                e.target.value = "";
-                                handlePrimaryImageUpload(file);
-                              }}
-                              className="hidden"
-                            />
-                          </label>
-                          <button
-                            type="button"
-                            disabled={uploadingPrimary}
-                            onClick={() =>
-                              setForm((prev) => ({ ...prev, image: "" }))
-                            }
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            Remove
-                          </button>
-                        </div>
                       </div>
                     </div>
-                  ) : (
-                    <label
-                      onDragOver={(e) => {
-                        e.preventDefault();
-                        setIsDraggingPrimary(true);
-                      }}
-                      onDragLeave={() => setIsDraggingPrimary(false)}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        setIsDraggingPrimary(false);
-                        const file = e.dataTransfer.files?.[0];
-                        handlePrimaryImageUpload(file);
-                      }}
-                      className={`flex flex-col items-center justify-center gap-1.5 p-5 rounded-xl border-2 border-dashed transition-colors cursor-pointer bg-white ${
-                        isDraggingPrimary
-                          ? "border-indigo-500 bg-indigo-50/50"
-                          : "border-slate-300 hover:border-indigo-400"
-                      }`}
-                    >
-                      {uploadingPrimary ? (
-                        <Loader2 className="h-6 w-6 text-indigo-600 animate-spin" />
-                      ) : (
-                        <Upload className="h-6 w-6 text-slate-400" />
-                      )}
-                      <span className="text-xs font-bold text-slate-700">
-                        {uploadingPrimary
-                          ? "Uploading primary image..."
-                          : "Click to upload or drag & drop product image"}
-                      </span>
-                      <span className="text-[11px] text-slate-500">
-                        JPG, PNG, WEBP, GIF up to 5MB
-                      </span>
-                      <input
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp,image/gif"
-                        disabled={uploadingPrimary}
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          e.target.value = "";
-                          handlePrimaryImageUpload(file);
-                        }}
-                        className="hidden"
-                      />
-                    </label>
                   )}
 
                   {formErrors.image && (
@@ -1110,38 +1009,49 @@ export default function ProductManagement() {
                 <div>
                   <div className="flex items-center justify-between mb-2">
                     <label className="block text-xs font-bold text-slate-700">
-                      Additional Gallery Images (Optional)
+                      Additional Gallery Image URLs (Optional)
                     </label>
                     <span className="text-[11px] font-semibold text-slate-500">
                       {form.images.length} / 20
                     </span>
                   </div>
 
-                  <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 cursor-pointer">
-                    {uploadingGallery ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        Uploading gallery images...
-                      </>
-                    ) : (
-                      <>
-                        <ImagePlus className="h-4 w-4" />
-                        Upload Gallery Images
-                      </>
-                    )}
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp,image/gif"
-                      multiple
-                      disabled={uploadingGallery || form.images.length >= 20}
-                      onChange={(e) => {
-                        const files = e.target.files;
-                        handleGalleryFilesUpload(files);
-                        e.target.value = "";
-                      }}
-                      className="hidden"
-                    />
-                  </label>
+                  <div className="flex gap-2">
+                    <div className="relative flex-1">
+                      <Link2 className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={galleryUrlInput}
+                        onChange={(e) => {
+                          setGalleryUrlInput(e.target.value);
+                          if (formErrors.gallery) {
+                            setFormErrors((prev) => ({
+                              ...prev,
+                              gallery: undefined,
+                            }));
+                          }
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            handleAddGalleryUrl();
+                          }
+                        }}
+                        disabled={form.images.length >= 20}
+                        placeholder="https://example.com/gallery-image.jpg"
+                        className="w-full pl-10 pr-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-indigo-500/25 focus:border-indigo-600"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleAddGalleryUrl}
+                      disabled={form.images.length >= 20 || !galleryUrlInput.trim()}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 disabled:opacity-50 cursor-pointer shrink-0"
+                    >
+                      <ImagePlus className="h-4 w-4" />
+                      Add URL
+                    </button>
+                  </div>
 
                   {formErrors.gallery && (
                     <p className="text-xs text-rose-600 mt-1.5">
@@ -1159,6 +1069,10 @@ export default function ProductManagement() {
                           <img
                             src={resolveMediaUrl(imgSrc)}
                             alt="Gallery"
+                            onError={(e) => {
+                              e.currentTarget.src =
+                                "https://placehold.co/64x64?text=Img";
+                            }}
                             className="h-full w-full object-cover"
                           />
                           <button
@@ -1219,7 +1133,7 @@ export default function ProductManagement() {
                 </button>
                 <button
                   type="submit"
-                  disabled={saving || uploadingPrimary || uploadingGallery}
+                  disabled={saving}
                   className="px-5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 disabled:opacity-60 text-white text-sm font-bold shadow-md shadow-indigo-500/20"
                 >
                   {saving

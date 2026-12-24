@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { FiArrowRight, FiClock, FiTag, FiZap } from "react-icons/fi";
 
-import { cachedGet } from "../services/api";
+import api from "../services/api";
 import ProductCard from "../components/ProductCard";
 import Loader from "../components/Loader";
 import dealsBanner from "../assets/Deals.png";
@@ -17,11 +17,11 @@ export default function Deals() {
   useEffect(() => {
     let cancelled = false;
 
-    const fetchDeals = async (forceRefresh = false) => {
+    const fetchDeals = async () => {
       try {
         const [dealRes, productRes] = await Promise.all([
-          cachedGet("/deals", {}, { ttl: 30000, force: forceRefresh }),
-          cachedGet("/products", { params: { limit: 100 } }, { ttl: 60000 }),
+          api.get("/deals"),
+          api.get("/products", { params: { limit: 100 } }),
         ]);
 
         if (cancelled) return;
@@ -51,10 +51,10 @@ export default function Deals() {
       }
     };
 
-    fetchDeals(false);
+    fetchDeals();
     const interval = setInterval(() => {
       if (document.visibilityState === "visible") {
-        fetchDeals(true);
+        fetchDeals();
       }
     }, 60000);
 

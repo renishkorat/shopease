@@ -936,7 +936,8 @@ export const getAllOrders = async (req, res) => {
         .populate("user", "name email phone")
         .sort({ createdAt: -1 })
         .skip((currentPage - 1) * pageLimit)
-        .limit(pageLimit),
+        .limit(pageLimit)
+        .lean(),
     ]);
 
     res.status(200).json({
@@ -961,10 +962,9 @@ export const getAdminOrderById = async (req, res) => {
       });
     }
 
-    const order = await Order.findById(req.params.id).populate(
-      "user",
-      "name email phone address city state pincode"
-    );
+    const order = await Order.findById(req.params.id)
+      .populate("user", "name email phone address city state pincode")
+      .lean();
 
     if (!order) {
       return res.status(404).json({

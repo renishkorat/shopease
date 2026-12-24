@@ -3,6 +3,15 @@ import Admin from "../models/Admin.js";
 import { getAdminSessionExpiry } from "../utils/adminSession.js";
 import { verifyAdminToken, verifyUserToken } from "../utils/jwt.js";
 
+const DEFAULT_SESSION_MINUTES = 60;
+const getSessionTtlMs = () =>
+  Math.max(
+    Number(process.env.ADMIN_SESSION_TTL_MINUTES) || DEFAULT_SESSION_MINUTES,
+    1
+  ) *
+  60 *
+  1000;
+
 const extractBearerToken = (req) => {
   const header = req.headers.authorization;
   if (header && header.startsWith("Bearer ")) {
@@ -129,15 +138,26 @@ export const protectAdmin = async (req, res, next) => {
       });
     }
 
-    await Admin.updateOne(
-      { _id: admin._id },
-      {
-        $set: {
-          activeSessionExpiresAt: getAdminSessionExpiry(),
-          isTabClosing: false,
-        },
-      }
-    );
+    // Throttle rolling expiry writes to avoid a blocking DB write on every GET.
+    // Always write immediately if the tab was marked as closing (page reload reclaim).
+    const ttlMs = getSessionTtlMs();
+    const remainingMs = admin.activeSessionExpiresAt
+      ? new Date(admin.activeSessionExpiresAt).getTime() - now.getTime()
+      : 0;
+    const shouldRefreshExpiry =
+      Boolean(admin.isTabClosing) || remainingMs < ttlMs * 0.8;
+
+    if (shouldRefreshExpiry) {
+      await Admin.updateOne(
+        { _id: admin._id },
+        {
+          $set: {
+            activeSessionExpiresAt: getAdminSessionExpiry(),
+            isTabClosing: false,
+          },
+        }
+      );
+    }
 
     delete admin.activeSessionId;
     delete admin.activeSessionExpiresAt;

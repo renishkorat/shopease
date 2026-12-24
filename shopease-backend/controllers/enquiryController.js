@@ -161,14 +161,7 @@ export const getAdminEnquiries = async (req, res) => {
       maxLimit: 100,
     });
 
-    const [
-      total,
-      enquiries,
-      allCount,
-      newCount,
-      inProgressCount,
-      resolvedCount,
-    ] = await Promise.all([
+    const [total, enquiries, statusCountsRaw] = await Promise.all([
       Enquiry.countDocuments(filter),
       Enquiry.find(filter)
         .select("-__v")
@@ -178,11 +171,18 @@ export const getAdminEnquiries = async (req, res) => {
         .skip((currentPage - 1) * pageLimit)
         .limit(pageLimit)
         .lean(),
-      Enquiry.countDocuments(),
-      Enquiry.countDocuments({ status: "NEW" }),
-      Enquiry.countDocuments({ status: "IN_PROGRESS" }),
-      Enquiry.countDocuments({ status: "RESOLVED" }),
+      Enquiry.aggregate([
+        { $group: { _id: "$status", count: { $sum: 1 } } },
+      ]),
     ]);
+
+    const statusCountsMap = new Map(
+      statusCountsRaw.map((row) => [row._id, row.count])
+    );
+    const newCount = statusCountsMap.get("NEW") || 0;
+    const inProgressCount = statusCountsMap.get("IN_PROGRESS") || 0;
+    const resolvedCount = statusCountsMap.get("RESOLVED") || 0;
+    const allCount = statusCountsRaw.reduce((sum, row) => sum + row.count, 0);
 
     return res.status(200).json({
       success: true,

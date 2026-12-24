@@ -22,7 +22,7 @@ import {
   FiZap,
 } from "react-icons/fi";
 
-import { cachedGet } from "../services/api";
+import api from "../services/api";
 import { useAuth } from "../hooks/useAuth";
 import { useCart } from "../hooks/useCart";
 import { useWishlist } from "../hooks/useWishlist";
@@ -88,7 +88,8 @@ export default function Navbar() {
   // Load categories for the Mega Menu
   useEffect(() => {
     let cancelled = false;
-    cachedGet("/categories", {}, { ttl: 60000 })
+    api
+      .get("/categories")
       .then((res) => {
         if (cancelled) return;
         const raw = Array.isArray(res.data)

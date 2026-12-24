@@ -16,7 +16,7 @@ import {
   FiZap,
 } from "react-icons/fi";
 
-import api, { cachedGet } from "../services/api";
+import api from "../services/api";
 import Loader from "../components/Loader";
 import ProductCard from "../components/ProductCard";
 import { useCart } from "../hooks/useCart";
@@ -54,7 +54,7 @@ export default function ProductDetails() {
         setLoading(true);
         const [res, dealsRes, reviewsRes] = await Promise.all([
           api.get(`/products/${id}`),
-          cachedGet("/deals", {}, { ttl: 30000 }).catch(() => ({
+          api.get("/deals").catch(() => ({
             data: { deals: [] },
           })),
           api.get(`/products/${id}/reviews`, { params: { limit: 12 } }).catch(() => ({
@@ -109,11 +109,11 @@ export default function ProductDetails() {
         const mergedProduct = applyDeal(normalized);
 
         const relatedRes = mergedProduct.category
-          ? await cachedGet(
-              "/products",
-              { params: { category: mergedProduct.category, limit: 5 } },
-              { ttl: 60000 }
-            ).catch(() => ({ data: { products: [] } }))
+          ? await api
+              .get("/products", {
+                params: { category: mergedProduct.category, limit: 5 },
+              })
+              .catch(() => ({ data: { products: [] } }))
           : { data: { products: [] } };
 
         const rawRelated = Array.isArray(relatedRes.data)
